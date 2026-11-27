@@ -10,6 +10,8 @@
         <endpoint>${WEBCORE_LOKI_ENDPOINT:-http://localhost:3100/loki/api/v1/push}</endpoint>
         <service>${WEBCORE_LOKI_SERVICE:-webcore-spring-api}</service>
         <environment>${WEBCORE_LOKI_ENVIRONMENT:-development}</environment>
+        <node>${WEBCORE_CLUSTER_HOST_NAME:-}</node>
+        <pod>${WEBCORE_CLUSTER_INSTANCE_ID:-}</pod>
     </appender>
     <appender name="INFO_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">

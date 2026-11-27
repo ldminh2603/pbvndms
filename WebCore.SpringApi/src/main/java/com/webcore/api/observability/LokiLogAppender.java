@@ -18,6 +18,8 @@ public class LokiLogAppender extends AppenderBase<ILoggingEvent> {
     private String endpoint;
     private String service = "webcore-spring-api";
     private String environment = "development";
+    private String node = "";
+    private String pod = "";
     private ExecutorService sender;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -25,6 +27,8 @@ public class LokiLogAppender extends AppenderBase<ILoggingEvent> {
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
     public void setService(String service) { this.service = service; }
     public void setEnvironment(String environment) { this.environment = environment; }
+    public void setNode(String node) { this.node = node; }
+    public void setPod(String pod) { this.pod = pod; }
 
     @Override
     public void start() {
@@ -51,10 +55,13 @@ public class LokiLogAppender extends AppenderBase<ILoggingEvent> {
             long timestampNs = event.getTimeStamp() * 1_000_000L;
             String level = event.getLevel().toString().toLowerCase();
             String line = "{\"timestamp\":\"" + event.getInstant() + "\",\"level\":\"" + level
+                    + optionalField("node", node) + optionalField("pod", pod)
                     + "\",\"logger\":\"" + escape(event.getLoggerName()) + "\",\"message\":\""
                     + escape(event.getFormattedMessage()) + "\"}";
             String payload = "{\"streams\":[{\"stream\":{\"service\":\"" + escape(service)
-                    + "\",\"environment\":\"" + escape(environment) + "\",\"level\":\"" + level
+                    + "\",\"environment\":\"" + escape(environment)
+                    + optionalField("node", node) + optionalField("pod", pod)
+                    + "\",\"level\":\"" + level
                     + "\"},\"values\":[[\"" + timestampNs + "\",\"" + escape(line) + "\"]]}]}";
             HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint)).timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json")
@@ -63,6 +70,12 @@ public class LokiLogAppender extends AppenderBase<ILoggingEvent> {
         } catch (Exception ignored) {
             // Loki is best-effort and must never interrupt application logging.
         }
+    }
+
+    /** Emits {@code ","name":"value} (continuing an open JSON string) or nothing when the value is blank. */
+    private static String optionalField(String name, String value) {
+        if (value == null || value.isBlank()) return "";
+        return "\",\"" + name + "\":\"" + escape(value);
     }
 
     private static String escape(String value) {
