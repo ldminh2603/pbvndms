@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
@@ -106,14 +108,36 @@ public class MaintainCommitService {
                 moduleId, mode, handler, new JdbcTemplate(dataSource), provider, request, user);
 
         String call = call(handler, bound.definitions(), provider);
+        boolean postgres = "POSTGRES".equalsIgnoreCase(provider);
+        Map<String, Object> outputs = new LinkedHashMap<>();
         try (Connection connection = dataSource.getConnection()) {
             boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try (CallableStatement statement = connection.prepareCall(call)) {
                 for (int index = 0; index < bound.arguments().size(); index++) {
-                    bind(statement, index + 1, bound.arguments().get(index), bound.definitions().get(index).type());
+                    RoutineMetadataReader.Parameter definition = bound.definitions().get(index);
+                    bind(statement, index + 1, bound.arguments().get(index), definition.type());
+                    if (!postgres && definition.output()) statement.registerOutParameter(index + 1, outSqlType(definition.type()));
                 }
-                statement.execute();
+                boolean hasResultSet = statement.execute();
+                if (postgres) {
+                    // PostgreSQL CALL returns INOUT values as a single result row.
+                    if (hasResultSet) {
+                        try (ResultSet rs = statement.getResultSet()) {
+                            if (rs.next()) {
+                                ResultSetMetaData meta = rs.getMetaData();
+                                for (int column = 1; column <= meta.getColumnCount(); column++) {
+                                    putOutput(outputs, meta.getColumnLabel(column), rs.getObject(column));
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    for (int index = 0; index < bound.definitions().size(); index++) {
+                        RoutineMetadataReader.Parameter definition = bound.definitions().get(index);
+                        if (definition.output()) putOutput(outputs, definition.name(), statement.getObject(index + 1));
+                    }
+                }
                 connection.commit();
             } catch (Exception exception) {
                 connection.rollback();
@@ -129,7 +153,32 @@ public class MaintainCommitService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("commitHandler", handler);
         successMessage(form, showSuccess, user).ifPresent(message -> result.put("message", message));
+        outputs.forEach(result::putIfAbsent);
         return Map.copyOf(result);
+    }
+
+    /**
+     * Exposes a Store OUT/INOUT value under a camelCase key without the
+     * legacy pv_/p_ prefix: pv_case_id becomes caseId. Nulls are skipped
+     * because the response map is immutable and rejects null values.
+     */
+    private static void putOutput(Map<String, Object> outputs, String parameterName, Object value) {
+        if (value == null || parameterName == null || parameterName.isBlank()) return;
+        String name = parameterName.trim().replaceFirst("^[:@]", "").toLowerCase(Locale.ROOT).replaceFirst("^(pv|p)_", "");
+        StringBuilder key = new StringBuilder();
+        boolean upper = false;
+        for (char ch : name.toCharArray()) {
+            if (ch == '_') { upper = key.length() > 0; continue; }
+            key.append(upper ? Character.toUpperCase(ch) : ch);
+            upper = false;
+        }
+        if (key.length() == 0) return;
+        outputs.put(key.toString(), value instanceof java.util.UUID ? value.toString() : value);
+    }
+
+    private static int outSqlType(String type) {
+        int sqlType = sqlType(type);
+        return sqlType == Types.NULL ? Types.VARCHAR : sqlType;
     }
 
     /**

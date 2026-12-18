@@ -47,6 +47,12 @@ public class StoreParameterBinder {
         for (RoutineMetadataReader.Parameter parameter : inputs) {
             RuntimeMetadataRows.DefModuleField field = matchingField(fields, parameter.name());
             Object sessionValue = systemValue(parameter.name(), user);
+            // An INOUT parameter with no DEFMODFLD field is a pure result slot
+            // (for example a generated id): send NULL and read it back after CALL.
+            if (field == null && sessionValue == null && parameter.output()) {
+                arguments.add(null);
+                continue;
+            }
             if (field == null && sessionValue == null) {
                 throw new IllegalStateException("No DEFMODFLD.PARAMNAME matches Store parameter: " + parameter.name());
             }

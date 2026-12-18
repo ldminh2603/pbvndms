@@ -182,10 +182,10 @@ ALTER FUNCTION docsvc.audit_event_append_only() OWNER TO app_user;
 
 --
 -- TOC entry 323 (class 1255 OID 39440)
--- Name: l043_dms_case_add(character varying, character varying, character varying, character varying, character varying, character varying, character varying, character varying); Type: PROCEDURE; Schema: docsvc; Owner: app_user
+-- Name: l043_dms_case_add(character varying, character varying, character varying, character varying, character varying, character varying, character varying, character varying, character varying); Type: PROCEDURE; Schema: docsvc; Owner: app_user
 --
 
-CREATE PROCEDURE docsvc.l043_dms_case_add(IN pv_object_type character varying, IN pv_object_ref character varying, IN pv_branch_code character varying, IN pv_customer_number character varying, IN pv_customer_name character varying, IN pv_product_type_code character varying, IN pv_request_type_code character varying, IN sessioninfo_username character varying)
+CREATE PROCEDURE docsvc.l043_dms_case_add(IN pv_object_type character varying, IN pv_object_ref character varying, IN pv_branch_code character varying, IN pv_customer_number character varying, IN pv_customer_name character varying, IN pv_product_type_code character varying, IN pv_request_type_code character varying, IN sessioninfo_username character varying, INOUT pv_case_id character varying DEFAULT NULL::character varying)
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -250,11 +250,13 @@ BEGIN
 
     INSERT INTO docsvc.portal_case_event (case_id, event_time, actor, action, remarks)
     VALUES (v_case_id, now(), NULLIF(btrim(sessioninfo_username), ''), 'CREATE', 'Created from Legacy Search 03L43');
+
+    pv_case_id := v_case_id::varchar;
 END;
 $$;
 
 
-ALTER PROCEDURE docsvc.l043_dms_case_add(IN pv_object_type character varying, IN pv_object_ref character varying, IN pv_branch_code character varying, IN pv_customer_number character varying, IN pv_customer_name character varying, IN pv_product_type_code character varying, IN pv_request_type_code character varying, IN sessioninfo_username character varying) OWNER TO app_user;
+ALTER PROCEDURE docsvc.l043_dms_case_add(IN pv_object_type character varying, IN pv_object_ref character varying, IN pv_branch_code character varying, IN pv_customer_number character varying, IN pv_customer_name character varying, IN pv_product_type_code character varying, IN pv_request_type_code character varying, IN sessioninfo_username character varying, INOUT pv_case_id character varying) OWNER TO app_user;
 
 --
 -- TOC entry 287 (class 1255 OID 16476)
